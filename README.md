@@ -1,5 +1,7 @@
 # SMILES Popup
 
+<img src="docs/cover.png" width="480" alt="SmilesPopup: select a SMILES, press Ctrl+Alt+S, see the structure">
+
 Select a SMILES string anywhere in Windows (Excel, Outlook, a PDF, a browser, Teams, an ELN),
 press **Ctrl+Alt+S**, and the structure pops up next to the mouse cursor.
 
