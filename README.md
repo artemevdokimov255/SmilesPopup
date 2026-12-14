@@ -36,6 +36,17 @@ The bundle targets the architecture of the build Python and is ad hoc signed for
 To try a popup directly after building, run
 `.venv-macos/bin/python smiles_popup_macos.py --demo "CCO"`.
 
+### Uninstall on macOS
+
+Click the hexagon in the menu bar, choose **Uninstall SmilesPopup…**, and confirm
+**Move to Trash**. SmilesPopup removes any Start at Login registration, moves its
+app bundle to the Trash, and quits.
+
+You can also choose **Quit SmilesPopup** and move the app to the Trash in Finder.
+To remove saved settings and logs, move `~/Library/Application Support/SmilesPopup`
+to the Trash. To revoke permission, remove SmilesPopup from
+**System Settings → Privacy & Security → Accessibility**.
+
 ## Windows
 
 ### Install

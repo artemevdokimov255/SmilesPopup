@@ -9,7 +9,7 @@ import time
 
 import AppKit as A
 import ApplicationServices as AX
-from Foundation import NSData, NSBundle, NSObject, NSTimer
+from Foundation import NSData, NSBundle, NSFileManager, NSObject, NSTimer
 import objc
 import Quartz as Q
 
@@ -97,12 +97,19 @@ class Controller(NSObject):
         self.watch = self.add_item(menu, "Pop Up When a SMILES Is Copied", "toggleWatch:")
         self.access = self.add_item(menu, "Enable Selection Capture…", "enableAccess:")
         self.add_item(menu, "Edit Settings…", "editSettings:")
+        self.login_service = None
         if NSBundle.mainBundle().bundleIdentifier() == "org.smilespopup.app":
-            from ServiceManagement import SMAppService
-            self.login_service = SMAppService.mainApp()
-            self.login = self.add_item(menu, "Start at Login", "toggleLogin:")
+            try:
+                from ServiceManagement import SMAppService
+                self.login_service = SMAppService.mainAppService()
+            except (ImportError, AttributeError):
+                LOG.exception("Start at Login is unavailable")
+            if self.login_service is not None:
+                self.login = self.add_item(menu, "Start at Login", "toggleLogin:")
         menu.addItem_(A.NSMenuItem.separatorItem())
-        self.add_item(menu, "Quit SMILES Popup", "quit:", "q")
+        if NSBundle.mainBundle().bundleIdentifier() == "org.smilespopup.app":
+            self.add_item(menu, "Uninstall SmilesPopup…", "uninstall:")
+        self.add_item(menu, "Quit SmilesPopup", "quit:", "q")
         self.register_shortcut()
         self.refresh_menu()
         mask = A.NSEventMaskLeftMouseDown | A.NSEventMaskRightMouseDown | A.NSEventMaskOtherMouseDown
@@ -417,6 +424,50 @@ class Controller(NSObject):
 
     def quit_(self, _sender):
         self.stop()
+
+    def uninstall_(self, _sender):
+        bundle_url = NSBundle.mainBundle().bundleURL()
+        alert = A.NSAlert.alloc().init()
+        alert.setMessageText_("Uninstall SmilesPopup?")
+        alert.setInformativeText_(
+            "SmilesPopup will quit and move this copy to the Trash. "
+            "Your settings and Accessibility permission will be kept."
+        )
+        alert.addButtonWithTitle_("Cancel")
+        alert.addButtonWithTitle_("Move to Trash")
+        A.NSApp.activateIgnoringOtherApps_(True)
+        if alert.runModal() != A.NSAlertSecondButtonReturn:
+            return
+
+        error = self.move_to_trash(bundle_url)
+        if error is None:
+            self.stop()
+            return
+
+        alert = A.NSAlert.alloc().init()
+        alert.setMessageText_("Couldn’t uninstall SmilesPopup")
+        alert.setInformativeText_(str(error.localizedDescription()))
+        alert.addButtonWithTitle_("Show in Finder")
+        alert.addButtonWithTitle_("Close")
+        if alert.runModal() == A.NSAlertFirstButtonReturn:
+            A.NSWorkspace.sharedWorkspace().activateFileViewerSelectingURLs_([bundle_url])
+
+    @objc.python_method
+    def move_to_trash(self, bundle_url):
+        if self.login_service is not None:
+            from ServiceManagement import SMAppServiceStatusEnabled, SMAppServiceStatusRequiresApproval
+
+            if self.login_service.status() in (
+                SMAppServiceStatusEnabled, SMAppServiceStatusRequiresApproval,
+            ):
+                ok, error = self.login_service.unregisterAndReturnError_(None)
+                if not ok:
+                    return error
+                self.refresh_menu()
+        ok, _, error = NSFileManager.defaultManager().trashItemAtURL_resultingItemURL_error_(
+            bundle_url, None, None,
+        )
+        return None if ok else error
 
     def applicationShouldTerminate_(self, _sender):
         self.stop()
