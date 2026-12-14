@@ -2,8 +2,8 @@
 
 <img src="docs/cover.png" width="480" alt="SmilesPopup: select a SMILES, press Ctrl+Alt+S, see the structure">
 
-Select a SMILES string anywhere in Windows (Excel, Outlook, a PDF, a browser, Teams, an ELN),
-press **Ctrl+Alt+S**, and the structure pops up next to the mouse cursor.
+Select a SMILES string, press **Ctrl+Alt+S** on Windows or **Control+Option+S** on macOS,
+and the structure pops up next to the mouse cursor.
 
 Everything runs locally with RDKit. No structure leaves your machine.
 
@@ -12,7 +12,33 @@ Everything runs locally with RDKit. No structure leaves your machine.
 <img src="docs/popup_grid.png" width="380" alt="Popup for several SMILES">
 </p>
 
-## Install
+## macOS
+
+To build the app locally on macOS 13 or later, run `./build-macos.sh` with Python 3.13
+available as `python3`, or set `PYTHON` to its path. Open
+`dist/macos/SmilesPopup.app` and look for the hexagon in the menu bar.
+The bundle targets the architecture of the build Python and is ad hoc signed for local use.
+
+- On first launch, SmilesPopup asks for Accessibility access so it can capture selected
+  text. Allow it in **System Settings → Privacy & Security → Accessibility**, then
+  select a SMILES and press **Control+Option+S**. To reopen the request later, choose
+  **Enable Selection Capture…** in the menu.
+- You can also copy a SMILES with **Command+C** and choose **Show Structure from Clipboard**
+  or press the shortcut. Copying manually works without Accessibility access.
+- The app first reads the selection through Accessibility. If the active app does not
+  expose its selection, SmilesPopup tries Command+C and restores the previous pasteboard
+  when it can. Use manual copy if the active app does not respond.
+- The menu includes clipboard watching, molecular properties, and **Start at Login**.
+  **Edit Settings…** opens `~/Library/Application Support/SmilesPopup/settings.json`.
+  Restart after changing the shortcut. Use combinations such as `ctrl+option+s` or
+  `cmd+shift+f9`. Letter and number shortcuts use physical ANSI key positions.
+
+To try a popup directly after building, run
+`.venv-macos/bin/python smiles_popup_macos.py --demo "CCO"`.
+
+## Windows
+
+### Install
 
 **Easiest:** download `SmilesPopup-windows-x64.zip` from the
 [Releases page](https://github.com/artemevdokimov255/SmilesPopup/releases/latest),
@@ -20,7 +46,7 @@ unzip it somewhere permanent (e.g. `C:\Tools\SmilesPopup`) and run `SmilesPopup.
 No Python needed. Windows may warn about an unsigned app the first time
 ("More info" → "Run anyway").
 
-## Build from source
+### Build from source
 
 1. Clone or download this repository to somewhere permanent.
 2. Double-click **build.bat**. It creates a private Python environment, installs RDKit,
@@ -30,7 +56,7 @@ No Python needed. Windows may warn about an unsigned app the first time
    Tray menu → **Start with Windows** keeps it running.
    If a rebuild fails, quit SmilesPopup and delete the `dist` and `build` folders first.
 
-## Use
+### Use
 
 - **Select text and press Ctrl+Alt+S.** It finds the SMILES even with labels, quotes, commas or
   sentence punctuation around it. A SMILES wrapped over two lines (PDFs, emails) is rejoined.
@@ -43,7 +69,7 @@ Popup: **Copy image** (pastes into PowerPoint/Word/email), **Copy SMILES** (cano
 **Copy molfile** (paste into ChemDraw). 📌 keeps a popup open so you can compare several;
 otherwise it closes on Esc or when you click elsewhere. Drag it by the title bar.
 
-## Tray options
+### Tray options
 
 - **Show properties**: formula, MW, cLogP, TPSA, HBD/HBA, heavy atoms.
 - **Pop up when a SMILES is copied**: clipboard-watch mode (off by default).
@@ -51,20 +77,20 @@ otherwise it closes on Esc or when you click elsewhere. Drag it by the title bar
   `"win+alt+s"`, `"ctrl+alt+f9"`) and `"image_scale"` (e.g. 1.3 for bigger drawings).
   Restart the app after changing the hotkey.
 
-## Limits
+### Limits
 
 - Programs running as Administrator don't accept the simulated Ctrl+C from a normal app. There it
   falls back to the clipboard: press Ctrl+C yourself, then Ctrl+Alt+S.
 - In a terminal window, Ctrl+C with nothing selected is "interrupt". Select the text first.
 - Problems are logged to `%APPDATA%\SmilesPopup\log.txt`.
 
-## Run from source instead of the exe
+### Run from source instead of the exe
 
 `.venv\Scripts\pythonw.exe smiles_popup.py` (after build.bat has created `.venv`).
 `smiles_popup.py --demo "CCO"` shows one popup for testing; `python tests/test_core.py` runs the
 SMILES-extraction tests.
 
-## How it grabs the selection
+### How it grabs the selection
 
 On the hotkey it waits for you to release the keys, sends Ctrl+C (then Ctrl+Insert if that didn't
 work) to the active window, reads the text, and puts your previous clipboard contents back. It
