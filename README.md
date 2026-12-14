@@ -75,17 +75,25 @@ Office ribbon key-tips. Pure Win32 via `ctypes`; dependencies are RDKit, Pillow 
 
 ## macOS
 
-To build the app locally on macOS 13 or later, run `./build-macos.sh` with Python 3.13
-available as `python3`, or set `PYTHON` to its path. Open
-`dist/macos/SmilesPopup.app` and look for the hexagon in the menu bar.
-The bundle targets the architecture of the build Python and is ad hoc signed for local use.
+### Install on macOS
 
-- On first launch, SmilesPopup asks for Accessibility access so it can capture selected
-  text. Allow it in **System Settings → Privacy & Security → Accessibility**, then
-  select a SMILES and press **Control+Option+S**. To reopen the request later, choose
-  **Enable Selection Capture…** in the menu.
+If you built SmilesPopup locally, open `dist/macos` in Finder to find the disk image.
+
+1. Double-click `SmilesPopup.dmg` and drag **SmilesPopup** onto **Applications** in the Finder window.
+2. Eject the disk image, then open **SmilesPopup** from Applications. Look for the hexagon
+   in the menu bar.
+3. Select a SMILES and press **Control+Option+S**. If SmilesPopup offers to request
+   Accessibility access, click **Request Accessibility Access** and turn on SmilesPopup
+   in **System Settings → Privacy & Security → Accessibility**. Then try the shortcut again.
+   If SmilesPopup is missing from the list, click **+** and select it from Applications.
+
+The app includes Python and RDKit. No separate Python installation or Terminal command is needed.
+
+### Use on macOS
+
+- To request Accessibility access later, choose **Enable Selection Capture…** in the menu.
 - You can also copy a SMILES with **Command+C** and choose **Show Structure from Clipboard**
-  or press the shortcut. Copying manually works without Accessibility access.
+  from the menu without granting Accessibility access.
 - The app first reads the selection through Accessibility. If the active app does not
   expose its selection, SmilesPopup tries Command+C and restores the previous pasteboard
   when it can. Use manual copy if the active app does not respond.
@@ -93,6 +101,13 @@ The bundle targets the architecture of the build Python and is ad hoc signed for
   **Edit Settings…** opens `~/Library/Application Support/SmilesPopup/settings.json`.
   Restart after changing the shortcut. Use combinations such as `ctrl+option+s` or
   `cmd+shift+f9`. Letter and number shortcuts use physical ANSI key positions.
+
+### Build from source on macOS
+
+On macOS 13 or later, run `./build-macos.sh` with Python 3.13 available as
+`python3`, or set `PYTHON` to its path. The script creates
+`dist/macos/SmilesPopup.dmg` and `dist/macos/SmilesPopup.app`. The local build is
+ad hoc signed and targets the architecture of the build Python.
 
 To try a popup directly after building, run
 `.venv-macos/bin/python smiles_popup_macos.py --demo "CCO"`.

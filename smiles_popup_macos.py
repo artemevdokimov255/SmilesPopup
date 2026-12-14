@@ -18,7 +18,7 @@ import smiles_core as core
 
 DATA_DIR = Path.home() / "Library" / "Application Support" / "SmilesPopup"
 DEFAULTS = {"hotkey": "ctrl+option+s", "show_properties": True, "watch_clipboard": False,
-            "image_scale": 1.0, "accessibility_prompted": False}
+            "image_scale": 1.0}
 LOG = logging.getLogger(__name__)
 COPY_KEY = 8  # ANSI C
 
@@ -71,6 +71,7 @@ class Controller(NSObject):
         self.panels = {}
         self.hotkey = None
         self.pending = None
+        self.offered_selection_setup = False
         self.monitors = []
         self.timer = None
 
@@ -120,9 +121,6 @@ class Controller(NSObject):
         self.timer = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
             0.05, self, "tick:", None, True,
         )
-        if not self.settings["accessibility_prompted"] and not AX.AXIsProcessTrusted():
-            self.enableAccess_(None)
-
     @objc.python_method
     def add_item(self, menu, title, action, key=""):
         item = A.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, action, key)
@@ -191,13 +189,23 @@ class Controller(NSObject):
         A.NSWorkspace.sharedWorkspace().openFile_(str(self.settings_path))
 
     def enableAccess_(self, _sender):
-        if not self.settings["accessibility_prompted"]:
-            self.settings["accessibility_prompted"] = True
-            try:
-                self.save()
-            except OSError:
-                LOG.exception("Could not save Accessibility prompt state")
         AX.AXIsProcessTrustedWithOptions({AX.kAXTrustedCheckOptionPrompt: True})
+
+    def offerSelectionSetup_(self, _sender):
+        alert = A.NSAlert.alloc().init()
+        alert.setMessageText_("Enable selection capture?")
+        alert.setInformativeText_(
+            "Allow SmilesPopup in System Settings → Privacy & Security → Accessibility "
+            "to display selected SMILES with the shortcut. If SmilesPopup is missing "
+            "from the list, click + and add it from Applications."
+        )
+        alert.addButtonWithTitle_("Request Accessibility Access")
+        alert.addButtonWithTitle_("Use Clipboard")
+        A.NSApp.activateIgnoringOtherApps_(True)
+        if alert.runModal() == A.NSAlertFirstButtonReturn:
+            self.enableAccess_(None)
+        else:
+            self.showClipboard_(None)
 
     @objc.python_method
     def clipboard_text(self):
@@ -212,7 +220,14 @@ class Controller(NSObject):
             return
         front = A.NSWorkspace.sharedWorkspace().frontmostApplication()
         point = A.NSEvent.mouseLocation()
-        if front is None or front.processIdentifier() == os.getpid() or not AX.AXIsProcessTrusted():
+        if not AX.AXIsProcessTrusted():
+            if not self.offered_selection_setup:
+                self.offered_selection_setup = True
+                self.performSelector_withObject_afterDelay_("offerSelectionSetup:", None, 0)
+            else:
+                self.show(self.clipboard_text(), point, clipboard=True)
+            return
+        if front is None or front.processIdentifier() == os.getpid():
             self.show(self.clipboard_text(), point, clipboard=True)
             return
         self.pending = (front.processIdentifier(), point, time.monotonic() + 1.0, None, None)

@@ -19,4 +19,10 @@ fi
     --distpath dist/macos --workpath build/macos --specpath build \
     --collect-all rdkit smiles_popup_macos.py
 
-echo "Built dist/macos/SmilesPopup.app"
+dmg_stage="$(mktemp -d "$PWD/dist/macos/.dmg-build.XXXXXX")"
+trap 'rm -rf "$dmg_stage"' EXIT
+"$venv/bin/dmgbuild" -s dmg-settings.py -D "app=$PWD/dist/macos/SmilesPopup.app" \
+    "SmilesPopup" "$dmg_stage/SmilesPopup.dmg"
+mv -f "$dmg_stage/SmilesPopup.dmg" dist/macos/SmilesPopup.dmg
+
+echo "Built dist/macos/SmilesPopup.app and dist/macos/SmilesPopup.dmg"
