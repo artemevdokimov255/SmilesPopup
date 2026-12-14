@@ -5,11 +5,12 @@ import json
 import logging
 import os
 from pathlib import Path
+import subprocess
 import time
 
 import AppKit as A
 import ApplicationServices as AX
-from Foundation import NSData, NSBundle, NSFileManager, NSObject, NSTimer
+from Foundation import NSData, NSBundle, NSFileManager, NSObject, NSTimer, NSURL
 import objc
 import Quartz as Q
 
@@ -72,6 +73,7 @@ class Controller(NSObject):
         self.hotkey = None
         self.pending = None
         self.offered_selection_setup = False
+        self.access_timer = None
         self.monitors = []
         self.timer = None
 
@@ -98,6 +100,8 @@ class Controller(NSObject):
         self.watch = self.add_item(menu, "Pop Up When a SMILES Is Copied", "toggleWatch:")
         self.access = self.add_item(menu, "Enable Selection Capture…", "enableAccess:")
         self.add_item(menu, "Edit Settings…", "editSettings:")
+        if self.can_relaunch():
+            self.add_item(menu, "Relaunch SmilesPopup", "relaunch:")
         self.login_service = None
         if NSBundle.mainBundle().bundleIdentifier() == "org.smilespopup.app":
             try:
@@ -138,7 +142,7 @@ class Controller(NSObject):
             spec = DEFAULTS["hotkey"]
             key, mods = parse_hotkey(spec)
         try:
-            self.hotkey = Hotkey(key, mods, self.start_capture)
+            self.hotkey = Hotkey(key, mods, self.schedule_capture)
             self.shortcut.setTitle_(f"Shortcut: {spec}")
         except OSError as error:
             LOG.warning("%s", error)
@@ -190,6 +194,44 @@ class Controller(NSObject):
 
     def enableAccess_(self, _sender):
         AX.AXIsProcessTrustedWithOptions({AX.kAXTrustedCheckOptionPrompt: True})
+        settings_url = NSURL.URLWithString_(
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        )
+        A.NSWorkspace.sharedWorkspace().openURL_(settings_url)
+        if self.access_timer is None and not AX.AXIsProcessTrusted():
+            self.access_timer = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
+                1.0, self, "pollAccess:", None, True,
+            )
+
+    def pollAccess_(self, _timer):
+        if not AX.AXIsProcessTrusted():
+            return
+        self.access_timer.invalidate()
+        self.access_timer = None
+        self.refresh_menu()
+        alert = A.NSAlert.alloc().init()
+        alert.setMessageText_("Accessibility access enabled")
+        alert.setInformativeText_(
+            "Select a SMILES and press the shortcut. If it doesn’t respond, "
+            "choose Relaunch."
+        )
+        alert.addButtonWithTitle_("OK")
+        if self.can_relaunch():
+            alert.addButtonWithTitle_("Relaunch")
+        A.NSApp.activateIgnoringOtherApps_(True)
+        if alert.runModal() == A.NSAlertSecondButtonReturn:
+            self.relaunch_(None)
+
+    @objc.python_method
+    def can_relaunch(self):
+        return NSBundle.mainBundle().bundleIdentifier() == "org.smilespopup.app"
+
+    def relaunch_(self, _sender):
+        # The instance lock is released when this process exits, so wait for that.
+        path = str(NSBundle.mainBundle().bundlePath())
+        subprocess.Popen(["/bin/sh", "-c", 'sleep 1; exec /usr/bin/open "$0"', path],
+                         start_new_session=True)
+        self.stop()
 
     def offerSelectionSetup_(self, _sender):
         alert = A.NSAlert.alloc().init()
@@ -197,15 +239,15 @@ class Controller(NSObject):
         alert.setInformativeText_(
             "Allow SmilesPopup in System Settings → Privacy & Security → Accessibility "
             "to display selected SMILES with the shortcut. If SmilesPopup is missing "
-            "from the list, click + and add it from Applications."
+            "from the list, click + and add it from Applications. Then return to your "
+            "document and press the shortcut again. If it doesn’t respond, choose "
+            "Relaunch SmilesPopup from the menu."
         )
-        alert.addButtonWithTitle_("Request Accessibility Access")
-        alert.addButtonWithTitle_("Use Clipboard")
+        alert.addButtonWithTitle_("Open Accessibility Settings")
+        alert.addButtonWithTitle_("Not Now")
         A.NSApp.activateIgnoringOtherApps_(True)
         if alert.runModal() == A.NSAlertFirstButtonReturn:
             self.enableAccess_(None)
-        else:
-            self.showClipboard_(None)
 
     @objc.python_method
     def clipboard_text(self):
@@ -213,6 +255,15 @@ class Controller(NSObject):
 
     def showClipboard_(self, _sender):
         self.show(self.clipboard_text(), clipboard=True)
+
+    @objc.python_method
+    def schedule_capture(self):
+        # Leave the Carbon event callback before making Accessibility requests.
+        # macOS can attribute requests made inside the callback to the event sender.
+        self.performSelector_withObject_afterDelay_("captureSelection:", None, 0)
+
+    def captureSelection_(self, _sender):
+        self.start_capture()
 
     @objc.python_method
     def start_capture(self):
@@ -225,12 +276,40 @@ class Controller(NSObject):
                 self.offered_selection_setup = True
                 self.performSelector_withObject_afterDelay_("offerSelectionSetup:", None, 0)
             else:
-                self.show(self.clipboard_text(), point, clipboard=True)
+                self.show_error(
+                    "Selection capture needs Accessibility access. Choose Enable Selection Capture… "
+                    "from the SmilesPopup menu to open System Settings.", point,
+                )
             return
         if front is None or front.processIdentifier() == os.getpid():
-            self.show(self.clipboard_text(), point, clipboard=True)
+            self.show_selection_error(point)
             return
-        self.pending = (front.processIdentifier(), point, time.monotonic() + 1.0, None, None)
+        pid = front.processIdentifier()
+        # Reading selected text does not send keystrokes. Only the copy fallback
+        # needs to wait for the shortcut modifiers to be released.
+        text = self.selected_text(pid)
+        if text:
+            self.show(text, point)
+            return
+        self.pending = (pid, point, time.monotonic() + 1.0, None, None)
+
+    @objc.python_method
+    def selected_text(self, pid):
+        # Query the captured application directly so a different window cannot
+        # supply the selection if focus changes while we handle the shortcut.
+        app = AX.AXUIElementCreateApplication(pid)
+        error, element = AX.AXUIElementCopyAttributeValue(app, AX.kAXFocusedUIElementAttribute, None)
+        if error or element is None:
+            return None
+        error, text = AX.AXUIElementCopyAttributeValue(element, AX.kAXSelectedTextAttribute, None)
+        return text if not error and isinstance(text, str) and text.strip() else None
+
+    @objc.python_method
+    def show_selection_error(self, point):
+        self.show_error(
+            "Couldn’t capture selected text. Select a SMILES and try again, or copy it "
+            "and choose Show Structure from Clipboard in the SmilesPopup menu.", point,
+        )
 
     @objc.python_method
     def capture_tick(self, now, change):
@@ -247,7 +326,7 @@ class Controller(NSObject):
                 self.show(text, point)
             elif now >= deadline:
                 self.pending = None
-                self.show(self.clipboard_text(), point, clipboard=True)
+                self.show_selection_error(point)
             return
         if now < deadline and (A.NSEvent.modifierFlags() & (
             A.NSEventModifierFlagCommand | A.NSEventModifierFlagOption |
@@ -257,24 +336,21 @@ class Controller(NSObject):
         self.pending = None
         front = A.NSWorkspace.sharedWorkspace().frontmostApplication()
         if now >= deadline or front is None or front.processIdentifier() != pid:
-            self.show(self.clipboard_text(), point, clipboard=True)
+            self.show_selection_error(point)
             return
-        system = AX.AXUIElementCreateSystemWide()
-        error, element = AX.AXUIElementCopyAttributeValue(system, AX.kAXFocusedUIElementAttribute, None)
-        if not error and element is not None:
-            error, text = AX.AXUIElementCopyAttributeValue(element, AX.kAXSelectedTextAttribute, None)
-            if not error and isinstance(text, str) and text.strip():
-                self.show(text, point)
-                return
+        text = self.selected_text(pid)
+        if text:
+            self.show(text, point)
+            return
         # Abort if a format cannot be preserved or a new copy is in progress.
         try:
             items = snapshot(self.board)
         except OSError:
             LOG.exception("Could not preserve clipboard")
-            self.show(self.clipboard_text(), point, clipboard=True)
+            self.show_selection_error(point)
             return
         if change != self.board.changeCount():
-            self.show(self.clipboard_text(), point, clipboard=True)
+            self.show_selection_error(point)
             return
         events = [Q.CGEventCreateKeyboardEvent(None, COPY_KEY, down) for down in (True, False)]
         for event in events:

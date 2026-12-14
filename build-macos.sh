@@ -19,6 +19,12 @@ fi
     --distpath dist/macos --workpath build/macos --specpath build \
     --collect-all rdkit smiles_popup_macos.py
 
+# Ad-hoc signatures are identified by a hash of the code, so every rebuild would
+# invalidate the Accessibility grant (the toggle stays on but no longer matches).
+# Pin the designated requirement to the bundle identifier so the grant survives.
+codesign --force --sign - \
+    -r='designated => identifier "org.smilespopup.app"' dist/macos/SmilesPopup.app
+
 dmg_stage="$(mktemp -d "$PWD/dist/macos/.dmg-build.XXXXXX")"
 trap 'rm -rf "$dmg_stage"' EXIT
 "$venv/bin/dmgbuild" -s dmg-settings.py -D "app=$PWD/dist/macos/SmilesPopup.app" \

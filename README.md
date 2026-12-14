@@ -77,17 +77,21 @@ Office ribbon key-tips. Pure Win32 via `ctypes`; dependencies are RDKit, Pillow 
 
 ### Install on macOS
 
-If you built SmilesPopup locally, open `dist/macos` in Finder to find the disk image.
+The repository includes the build script. Run `./build-macos.sh` from the repository
+folder to create `dist/macos/SmilesPopup.dmg`. See **Build from source on macOS** below
+for the Python requirement.
 
-1. Double-click `SmilesPopup.dmg` and drag **SmilesPopup** onto **Applications** in the Finder window.
+1. In Finder, open `dist/macos`, double-click `SmilesPopup.dmg`, and drag **SmilesPopup**
+   onto **Applications**.
 2. Eject the disk image, then open **SmilesPopup** from Applications. Look for the hexagon
    in the menu bar.
-3. Select a SMILES and press **Control+Option+S**. If SmilesPopup offers to request
-   Accessibility access, click **Request Accessibility Access** and turn on SmilesPopup
-   in **System Settings → Privacy & Security → Accessibility**. Then try the shortcut again.
-   If SmilesPopup is missing from the list, click **+** and select it from Applications.
+3. Select a SMILES and press **Control+Option+S**. If SmilesPopup asks to enable
+   selection capture, click **Open Accessibility Settings** and turn on SmilesPopup.
+   If it is missing from the list, click **+** and select `SmilesPopup.app` from
+   Applications. Return to your document and press the shortcut again. If it doesn't respond, choose **Relaunch SmilesPopup** from the menu bar menu.
 
-The app includes Python and RDKit. No separate Python installation or Terminal command is needed.
+The built app includes Python and RDKit. Once you have the disk image, installation
+and use require only Finder and System Settings.
 
 ### Use on macOS
 
@@ -96,7 +100,8 @@ The app includes Python and RDKit. No separate Python installation or Terminal c
   from the menu without granting Accessibility access.
 - The app first reads the selection through Accessibility. If the active app does not
   expose its selection, SmilesPopup tries Command+C and restores the previous pasteboard
-  when it can. Use manual copy if the active app does not respond.
+  when it can. If capture fails, the shortcut shows an error. To use something you copied
+  manually, choose **Show Structure from Clipboard**.
 - The menu includes clipboard watching, molecular properties, and **Start at Login**.
   **Edit Settings…** opens `~/Library/Application Support/SmilesPopup/settings.json`.
   Restart after changing the shortcut. Use combinations such as `ctrl+option+s` or
