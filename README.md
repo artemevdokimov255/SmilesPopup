@@ -2,8 +2,8 @@
 
 <img src="docs/cover.png" width="480" alt="SmilesPopup: select a SMILES, press Ctrl+Alt+S, see the structure">
 
-Select a SMILES string anywhere in Windows (Excel, Outlook, a PDF, a browser, Teams, an ELN),
-press **Ctrl+Alt+S**, and the structure pops up next to the mouse cursor.
+Select a SMILES string, press **Ctrl+Alt+S** on Windows or **Control+Option+S** on macOS,
+and the structure pops up next to the mouse cursor.
 
 Everything runs locally with RDKit. No structure leaves your machine.
 
@@ -12,7 +12,9 @@ Everything runs locally with RDKit. No structure leaves your machine.
 <img src="docs/popup_grid.png" width="380" alt="Popup for several SMILES">
 </p>
 
-## Install
+## Windows
+
+### Install
 
 **Easiest:** download `SmilesPopup-windows-x64.zip` from the
 [Releases page](https://github.com/artemevdokimov255/SmilesPopup/releases/latest),
@@ -20,7 +22,7 @@ unzip it somewhere permanent (e.g. `C:\Tools\SmilesPopup`) and run `SmilesPopup.
 No Python needed. Windows may warn about an unsigned app the first time
 ("More info" → "Run anyway").
 
-## Build from source
+### Build from source
 
 1. Clone or download this repository to somewhere permanent.
 2. Double-click **build.bat**. It creates a private Python environment, installs RDKit,
@@ -30,7 +32,7 @@ No Python needed. Windows may warn about an unsigned app the first time
    Tray menu → **Start with Windows** keeps it running.
    If a rebuild fails, quit SmilesPopup and delete the `dist` and `build` folders first.
 
-## Use
+### Use
 
 - **Select text and press Ctrl+Alt+S.** It finds the SMILES even with labels, quotes, commas or
   sentence punctuation around it. A SMILES wrapped over two lines (PDFs, emails) is rejoined.
@@ -43,7 +45,7 @@ Popup: **Copy image** (pastes into PowerPoint/Word/email), **Copy SMILES** (cano
 **Copy molfile** (paste into ChemDraw). 📌 keeps a popup open so you can compare several;
 otherwise it closes on Esc or when you click elsewhere. Drag it by the title bar.
 
-## Tray options
+### Tray options
 
 - **Show properties**: formula, MW, cLogP, TPSA, HBD/HBA, heavy atoms.
 - **Pop up when a SMILES is copied**: clipboard-watch mode (off by default).
@@ -51,25 +53,76 @@ otherwise it closes on Esc or when you click elsewhere. Drag it by the title bar
   `"win+alt+s"`, `"ctrl+alt+f9"`) and `"image_scale"` (e.g. 1.3 for bigger drawings).
   Restart the app after changing the hotkey.
 
-## Limits
+### Limits
 
 - Programs running as Administrator don't accept the simulated Ctrl+C from a normal app. There it
   falls back to the clipboard: press Ctrl+C yourself, then Ctrl+Alt+S.
 - In a terminal window, Ctrl+C with nothing selected is "interrupt". Select the text first.
 - Problems are logged to `%APPDATA%\SmilesPopup\log.txt`.
 
-## Run from source instead of the exe
+### Run from source instead of the exe
 
 `.venv\Scripts\pythonw.exe smiles_popup.py` (after build.bat has created `.venv`).
 `smiles_popup.py --demo "CCO"` shows one popup for testing; `python tests/test_core.py` runs the
 SMILES-extraction tests.
 
-## How it grabs the selection
+### How it grabs the selection
 
 On the hotkey it waits for you to release the keys, sends Ctrl+C (then Ctrl+Insert if that didn't
 work) to the active window, reads the text, and puts your previous clipboard contents back. It
 taps an unassigned key while Alt is held so that releasing Alt doesn't open the app's menu or the
 Office ribbon key-tips. Pure Win32 via `ctypes`; dependencies are RDKit, Pillow and pystray.
+
+## macOS
+
+### Install on macOS
+
+The repository includes the build script. Run `./build-macos.sh` from the repository
+folder to create `dist/macos/SmilesPopup.dmg`. See **Build from source on macOS** below
+for the Python requirement.
+
+1. In Finder, open `dist/macos`, double-click `SmilesPopup.dmg`, and drag **SmilesPopup**
+   onto **Applications**.
+2. Eject the disk image, then open **SmilesPopup** from Applications. Look for the hexagon
+   in the menu bar.
+3. Select a SMILES and press **Control+Option+S**. If SmilesPopup asks to enable
+   selection capture, click **Open Accessibility Settings** and turn on SmilesPopup.
+   If it is missing from the list, click **+** and select `SmilesPopup.app` from
+   Applications. Return to your document and press the shortcut again. If nothing
+   happens, choose **Relaunch SmilesPopup** from the menu.
+
+The built app includes Python and RDKit. Once you have the disk image, installation
+and use require only Finder and System Settings.
+
+### Use on macOS
+
+- To grant Accessibility access later, choose **Enable Selection Capture…** in the menu.
+- Like the Windows version, the shortcut copies the selection, then restores your clipboard.
+- The menu includes clipboard watching, molecular properties, and **Start at Login**.
+  **Edit Settings…** opens `~/Library/Application Support/SmilesPopup/settings.json`.
+  Restart after changing the shortcut. Use combinations such as `ctrl+option+s` or
+  `cmd+shift+f9`. Letter and number shortcuts use physical ANSI key positions.
+
+### Build from source on macOS
+
+On macOS 13 or later, run `./build-macos.sh` with Python 3.13 available as
+`python3`, or set `PYTHON` to its path. The script creates
+`dist/macos/SmilesPopup.dmg` and `dist/macos/SmilesPopup.app`. The local build is
+ad hoc signed and targets the architecture of the build Python.
+
+To try a popup directly after building, run
+`.venv-macos/bin/python smiles_popup_macos.py --demo "CCO"`.
+
+### Uninstall on macOS
+
+Click the hexagon in the menu bar, choose **Uninstall SmilesPopup…**, and confirm
+**Move to Trash**. SmilesPopup removes any Start at Login registration, moves its
+app bundle to the Trash, and quits.
+
+You can also choose **Quit SmilesPopup** and move the app to the Trash in Finder.
+To remove saved settings and logs, move `~/Library/Application Support/SmilesPopup`
+to the Trash. To revoke permission, remove SmilesPopup from
+**System Settings → Privacy & Security → Accessibility**.
 
 ## License
 
