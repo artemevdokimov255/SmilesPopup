@@ -22,6 +22,8 @@ DEFAULTS = {"hotkey": "ctrl+option+s", "show_properties": True, "watch_clipboard
             "image_scale": 1.0}
 LOG = logging.getLogger(__name__)
 COPY_KEY = 8  # ANSI C
+MODIFIER_MASK = (A.NSEventModifierFlagCommand | A.NSEventModifierFlagOption |
+                 A.NSEventModifierFlagControl | A.NSEventModifierFlagShift)
 
 
 def blank_item(data):
@@ -282,86 +284,106 @@ class Controller(NSObject):
                 )
             return
         if front is None or front.processIdentifier() == os.getpid():
+            LOG.info("capture: frontmost app is %s", "none" if front is None else "SmilesPopup itself")
             self.show_selection_error(point)
             return
         pid = front.processIdentifier()
-        # Reading selected text does not send keystrokes. Only the copy fallback
-        # needs to wait for the shortcut modifiers to be released.
-        text = self.selected_text(pid)
-        if text:
-            self.show(text, point)
-            return
-        self.pending = (pid, point, time.monotonic() + 1.0, None, None)
-
-    @objc.python_method
-    def selected_text(self, pid):
-        # Query the captured application directly so a different window cannot
-        # supply the selection if focus changes while we handle the shortcut.
-        app = AX.AXUIElementCreateApplication(pid)
-        error, element = AX.AXUIElementCopyAttributeValue(app, AX.kAXFocusedUIElementAttribute, None)
-        if error or element is None:
-            return None
-        error, text = AX.AXUIElementCopyAttributeValue(element, AX.kAXSelectedTextAttribute, None)
-        return text if not error and isinstance(text, str) and text.strip() else None
-
-    @objc.python_method
-    def show_selection_error(self, point):
-        self.show_error(
-            "Couldn’t capture selected text. Select a SMILES and try again, or copy it "
-            "and choose Show Structure from Clipboard in the SmilesPopup menu.", point,
-        )
-
-    @objc.python_method
-    def capture_tick(self, now, change):
-        pid, point, deadline, old_change, items = self.pending
-        if old_change is not None:
-            if change != old_change:
-                text = self.clipboard_text()
-                if self.board.changeCount() == change:
-                    self.board.clearContents()
-                    if items and not self.board.writeObjects_(items):
-                        LOG.error("Could not restore clipboard")
-                self.last_change = self.board.changeCount()
-                self.pending = None
-                self.show(text, point)
-            elif now >= deadline:
-                self.pending = None
-                self.show_selection_error(point)
-            return
-        if now < deadline and (A.NSEvent.modifierFlags() & (
-            A.NSEventModifierFlagCommand | A.NSEventModifierFlagOption |
-            A.NSEventModifierFlagControl | A.NSEventModifierFlagShift
-        )):
-            return
-        self.pending = None
-        front = A.NSWorkspace.sharedWorkspace().frontmostApplication()
-        if now >= deadline or front is None or front.processIdentifier() != pid:
-            self.show_selection_error(point)
-            return
-        text = self.selected_text(pid)
-        if text:
-            self.show(text, point)
-            return
-        # Abort if a format cannot be preserved or a new copy is in progress.
+        LOG.info("capture: started for %s (pid %s)", front.bundleIdentifier(), pid)
+        # Copy the selection, as the Windows version does, then restore the clipboard.
         try:
             items = snapshot(self.board)
         except OSError:
             LOG.exception("Could not preserve clipboard")
-            self.show_selection_error(point)
-            return
-        if change != self.board.changeCount():
-            self.show_selection_error(point)
-            return
-        events = [Q.CGEventCreateKeyboardEvent(None, COPY_KEY, down) for down in (True, False)]
-        for event in events:
-            Q.CGEventSetFlags(event, Q.kCGEventFlagMaskCommand)
-            Q.CGEventPostToPid(pid, event)
-        self.pending = (pid, point, time.monotonic() + 0.8, change, items)
+            items = None
+        change = self.board.changeCount()
+        pending = {"pid": pid, "point": point, "change": change, "items": items}
+        # Edit > Copy is unaffected by the shortcut's modifier keys still being held.
+        if self.press_copy_menu(pid):
+            LOG.info("capture: pressed Edit > Copy")
+            pending.update(stage="copying", method="menu", deadline=time.monotonic() + 1.0)
+        else:
+            pending.update(stage="keys", deadline=time.monotonic() + 1.5)
+        self.pending = pending
+
+    @objc.python_method
+    def finish_capture(self, point, text=None):
+        self.pending = None
+        if text is None:
+            LOG.info("capture: copy did not happen; using clipboard")
+            self.show(self.clipboard_text(), point, clipboard=True)
+        else:
+            self.show(text, point)
+
+    @objc.python_method
+    def capture_tick(self, now):
+        p = self.pending
+        change = self.board.changeCount()
+        if p["stage"] == "keys":
+            if now < p["deadline"] and A.NSEvent.modifierFlags() & MODIFIER_MASK:
+                return
+            front = A.NSWorkspace.sharedWorkspace().frontmostApplication()
+            if front is None or front.processIdentifier() != p["pid"]:
+                self.finish_capture(p["point"])
+                return
+            for down in (True, False):
+                event = Q.CGEventCreateKeyboardEvent(None, COPY_KEY, down)
+                Q.CGEventSetFlags(event, Q.kCGEventFlagMaskCommand)
+                # Post to the session stream like a real keypress; web content
+                # processes ignore events addressed to the app's pid.
+                Q.CGEventPost(Q.kCGSessionEventTap, event)
+            LOG.info("capture: sent Cmd+C")
+            p.update(stage="copying", method="keys", deadline=now + 0.8)
+        elif change != p["change"]:
+            text = self.clipboard_text()
+            if change == self.board.changeCount() and p["items"] is not None:
+                self.board.clearContents()
+                if p["items"] and not self.board.writeObjects_(p["items"]):
+                    LOG.error("Could not restore clipboard")
+            self.last_change = self.board.changeCount()
+            LOG.info("capture: copied via %s", p["method"])
+            self.finish_capture(p["point"], text)
+        elif now >= p["deadline"]:
+            if p["method"] == "menu":
+                p.update(stage="keys", deadline=now + 1.5)
+            else:
+                self.finish_capture(p["point"])
+
+    @objc.python_method
+    def press_copy_menu(self, pid):
+        # Find the menu item whose shortcut is plain Command+C (locale-independent).
+        def attr(element, name):
+            error, value = AX.AXUIElementCopyAttributeValue(element, name, None)
+            return None if error else value
+
+        def search(element, depth):
+            for child in attr(element, AX.kAXChildrenAttribute) or []:
+                if attr(child, AX.kAXRoleAttribute) == AX.kAXMenuItemRole:
+                    char = attr(child, "AXMenuItemCmdChar")
+                    if isinstance(char, str) and char.lower() == "c" and not attr(child, "AXMenuItemCmdModifiers"):
+                        return child
+                if depth:
+                    found = search(child, depth - 1)
+                    if found is not None:
+                        return found
+            return None
+
+        bar = attr(AX.AXUIElementCreateApplication(pid), AX.kAXMenuBarAttribute)
+        item = search(bar, 3) if bar is not None else None
+        if item is None or attr(item, AX.kAXEnabledAttribute) is False:
+            return False
+        return AX.AXUIElementPerformAction(item, AX.kAXPressAction) == 0
+
+    @objc.python_method
+    def show_selection_error(self, point):
+        self.show_error(
+            "Couldn’t read the selected text. This app may not expose its selection. "
+            "Copy the SMILES and choose Show Structure from Clipboard in the SmilesPopup menu.", point,
+        )
 
     def tick_(self, _timer):
         change = self.board.changeCount()
         if self.pending is not None:
-            self.capture_tick(time.monotonic(), change)
+            self.capture_tick(time.monotonic())
         elif change != self.last_change:
             self.last_change = change
             if self.settings["watch_clipboard"]:

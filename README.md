@@ -88,20 +88,16 @@ for the Python requirement.
 3. Select a SMILES and press **Control+Option+S**. If SmilesPopup asks to enable
    selection capture, click **Open Accessibility Settings** and turn on SmilesPopup.
    If it is missing from the list, click **+** and select `SmilesPopup.app` from
-   Applications. Return to your document and press the shortcut again. If it doesn't respond, choose **Relaunch SmilesPopup** from the menu bar menu.
+   Applications. Return to your document and press the shortcut again. If nothing
+   happens, choose **Relaunch SmilesPopup** from the menu.
 
 The built app includes Python and RDKit. Once you have the disk image, installation
 and use require only Finder and System Settings.
 
 ### Use on macOS
 
-- To request Accessibility access later, choose **Enable Selection Capture…** in the menu.
-- You can also copy a SMILES with **Command+C** and choose **Show Structure from Clipboard**
-  from the menu without granting Accessibility access.
-- The app first reads the selection through Accessibility. If the active app does not
-  expose its selection, SmilesPopup tries Command+C and restores the previous pasteboard
-  when it can. If capture fails, the shortcut shows an error. To use something you copied
-  manually, choose **Show Structure from Clipboard**.
+- To grant Accessibility access later, choose **Enable Selection Capture…** in the menu.
+- Like the Windows version, the shortcut copies the selection, then restores your clipboard.
 - The menu includes clipboard watching, molecular properties, and **Start at Login**.
   **Edit Settings…** opens `~/Library/Application Support/SmilesPopup/settings.json`.
   Restart after changing the shortcut. Use combinations such as `ctrl+option+s` or
