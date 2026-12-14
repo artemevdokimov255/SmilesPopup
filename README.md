@@ -12,41 +12,6 @@ Everything runs locally with RDKit. No structure leaves your machine.
 <img src="docs/popup_grid.png" width="380" alt="Popup for several SMILES">
 </p>
 
-## macOS
-
-To build the app locally on macOS 13 or later, run `./build-macos.sh` with Python 3.13
-available as `python3`, or set `PYTHON` to its path. Open
-`dist/macos/SmilesPopup.app` and look for the hexagon in the menu bar.
-The bundle targets the architecture of the build Python and is ad hoc signed for local use.
-
-- On first launch, SmilesPopup asks for Accessibility access so it can capture selected
-  text. Allow it in **System Settings → Privacy & Security → Accessibility**, then
-  select a SMILES and press **Control+Option+S**. To reopen the request later, choose
-  **Enable Selection Capture…** in the menu.
-- You can also copy a SMILES with **Command+C** and choose **Show Structure from Clipboard**
-  or press the shortcut. Copying manually works without Accessibility access.
-- The app first reads the selection through Accessibility. If the active app does not
-  expose its selection, SmilesPopup tries Command+C and restores the previous pasteboard
-  when it can. Use manual copy if the active app does not respond.
-- The menu includes clipboard watching, molecular properties, and **Start at Login**.
-  **Edit Settings…** opens `~/Library/Application Support/SmilesPopup/settings.json`.
-  Restart after changing the shortcut. Use combinations such as `ctrl+option+s` or
-  `cmd+shift+f9`. Letter and number shortcuts use physical ANSI key positions.
-
-To try a popup directly after building, run
-`.venv-macos/bin/python smiles_popup_macos.py --demo "CCO"`.
-
-### Uninstall on macOS
-
-Click the hexagon in the menu bar, choose **Uninstall SmilesPopup…**, and confirm
-**Move to Trash**. SmilesPopup removes any Start at Login registration, moves its
-app bundle to the Trash, and quits.
-
-You can also choose **Quit SmilesPopup** and move the app to the Trash in Finder.
-To remove saved settings and logs, move `~/Library/Application Support/SmilesPopup`
-to the Trash. To revoke permission, remove SmilesPopup from
-**System Settings → Privacy & Security → Accessibility**.
-
 ## Windows
 
 ### Install
@@ -107,6 +72,41 @@ On the hotkey it waits for you to release the keys, sends Ctrl+C (then Ctrl+Inse
 work) to the active window, reads the text, and puts your previous clipboard contents back. It
 taps an unassigned key while Alt is held so that releasing Alt doesn't open the app's menu or the
 Office ribbon key-tips. Pure Win32 via `ctypes`; dependencies are RDKit, Pillow and pystray.
+
+## macOS
+
+To build the app locally on macOS 13 or later, run `./build-macos.sh` with Python 3.13
+available as `python3`, or set `PYTHON` to its path. Open
+`dist/macos/SmilesPopup.app` and look for the hexagon in the menu bar.
+The bundle targets the architecture of the build Python and is ad hoc signed for local use.
+
+- On first launch, SmilesPopup asks for Accessibility access so it can capture selected
+  text. Allow it in **System Settings → Privacy & Security → Accessibility**, then
+  select a SMILES and press **Control+Option+S**. To reopen the request later, choose
+  **Enable Selection Capture…** in the menu.
+- You can also copy a SMILES with **Command+C** and choose **Show Structure from Clipboard**
+  or press the shortcut. Copying manually works without Accessibility access.
+- The app first reads the selection through Accessibility. If the active app does not
+  expose its selection, SmilesPopup tries Command+C and restores the previous pasteboard
+  when it can. Use manual copy if the active app does not respond.
+- The menu includes clipboard watching, molecular properties, and **Start at Login**.
+  **Edit Settings…** opens `~/Library/Application Support/SmilesPopup/settings.json`.
+  Restart after changing the shortcut. Use combinations such as `ctrl+option+s` or
+  `cmd+shift+f9`. Letter and number shortcuts use physical ANSI key positions.
+
+To try a popup directly after building, run
+`.venv-macos/bin/python smiles_popup_macos.py --demo "CCO"`.
+
+### Uninstall on macOS
+
+Click the hexagon in the menu bar, choose **Uninstall SmilesPopup…**, and confirm
+**Move to Trash**. SmilesPopup removes any Start at Login registration, moves its
+app bundle to the Trash, and quits.
+
+You can also choose **Quit SmilesPopup** and move the app to the Trash in Finder.
+To remove saved settings and logs, move `~/Library/Application Support/SmilesPopup`
+to the Trash. To revoke permission, remove SmilesPopup from
+**System Settings → Privacy & Security → Accessibility**.
 
 ## License
 
